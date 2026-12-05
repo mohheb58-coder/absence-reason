@@ -86,7 +86,7 @@ function post(body){
 async function checkNid(){
   show('', '');
   const nidFull = toEn(document.getElementById('nid').value).replace(/\D/g,'');
-  const nid = nidFull.replace(/^0+/,'');
+  const nid = nidFull.padStart(10,'0');
   if(!DATE){ show('err','لینک معتبر نیست'); return; }
   if(!/^\d{8,10}$/.test(nidFull)){ show('err','کد ملی باید ۱۰ رقم باشد'); return; }
   const btn=document.getElementById('checkBtn'); btn.disabled=true; btn.textContent='در حال بررسی...';
