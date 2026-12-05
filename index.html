@@ -62,54 +62,86 @@
 </div>
 
 <script>
-// آدرس Web App دفتر انضباطی
+// برگه فهرست غیبت‌ها (همان فایل دفتر انضباطی) و آدرس Web App برای ثبت دلیل
+const SHEET_ID = '1yFJDRHDFychFEeEbk7ilBLw719rhKp-viSC3sfRr3fw';
 const SHEET_URL = 'https://script.google.com/macros/s/AKfycbxlprCEWZgiDGoH0GGhbZqQknwzB2Ga5_1D6PKkIQ1_7JEJ6U3yr9ahFqo7O0xKsxeqzg/exec';
-const DATE = new URLSearchParams(location.search).get('d') || '';
+const DATE_RAW = new URLSearchParams(location.search).get('d') || '';
 let FOUND = null;
 
 function toEn(s){
-  return String(s||'').replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660));
+  return String(s==null?'':s).replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660)).trim();
+}
+// قالب یکسان تاریخ: 1405/09/14
+function dateKey(d){
+  const p = toEn(d).split('/');
+  if(p.length===3) return p[0]+'/'+p[1].padStart(2,'0')+'/'+p[2].padStart(2,'0');
+  return toEn(d);
+}
+function nidKey(v){
+  return toEn(v).replace(/\D/g,'').padStart(10,'0');
 }
 function show(type, text){
   const m=document.getElementById('msg');
   m.className='msg '+type; m.textContent=text;
 }
-function post(body){
-  return fetch(SHEET_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)}).then(r=>r.json());
+
+// خواندن یک برگه از گوگل‌شیت (بدون سرور و بدون مشکل CORS) با روش JSONP
+function readSheet(name){
+  return new Promise((resolve, reject)=>{
+    const cb='gv_'+Math.random().toString(36).slice(2);
+    const script=document.createElement('script');
+    const timer=setTimeout(()=>{ cleanup(); reject(new Error('timeout')); }, 15000);
+    function cleanup(){ clearTimeout(timer); delete window[cb]; script.remove(); }
+    window[cb]=function(resp){
+      try{
+        const rows=(resp.table && resp.table.rows)||[];
+        const out=rows.map(r=>(r.c||[]).map(c=>c==null?'':(c.f!=null?String(c.f):(c.v==null?'':String(c.v)))));
+        cleanup(); resolve(out);
+      }catch(e){ cleanup(); reject(e); }
+    };
+    script.onerror=()=>{ cleanup(); reject(new Error('load')); };
+    script.src='https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/gviz/tq?tqx=out:json;responseHandler:'+cb+'&sheet='+encodeURIComponent(name)+'&t='+Date.now();
+    document.body.appendChild(script);
+  });
 }
+
 (function init(){
-  document.getElementById('dateBox').innerHTML = DATE
-    ? '<span class="date">تاریخ غیبت: '+DATE+'</span>'
+  document.getElementById('dateBox').innerHTML = DATE_RAW
+    ? '<span class="date">تاریخ غیبت: '+dateKey(DATE_RAW)+'</span>'
     : '<span class="date" style="background:#fee2e2;color:#991b1b">تاریخ مشخص نیست؛ لطفاً از لینکی که مدرسه فرستاده استفاده کنید</span>';
 })();
 
 async function checkNid(){
   show('', '');
-  const nidFull = toEn(document.getElementById('nid').value).replace(/\D/g,'');
-  const nid = nidFull.padStart(10,'0');
-  if(!DATE){ show('err','لینک معتبر نیست'); return; }
-  if(!/^\d{8,10}$/.test(nidFull)){ show('err','کد ملی باید ۱۰ رقم باشد'); return; }
+  const nid = nidKey(document.getElementById('nid').value);
+  const date = dateKey(DATE_RAW);
+  if(!date){ show('err','لینک معتبر نیست'); return; }
+  if(!/^\d{10}$/.test(nid)){ show('err','کد ملی باید ۱۰ رقم باشد'); return; }
   const btn=document.getElementById('checkBtn'); btn.disabled=true; btn.textContent='در حال بررسی...';
   try{
-    const j = await post({action:'checkAbsence', date:DATE, nationalId:nid});
-    if(j.success && j.found){
-      if(j.reason){
-        document.getElementById('step1').classList.add('hide');
-        show('err','دلیل غیبت این دانش‌آموز برای این تاریخ قبلاً ثبت شده است ('+j.reason+'). نیازی به ثبت مجدد نیست.');
-        btn.disabled=false; btn.textContent='بررسی';
-        return;
-      }
-      FOUND = {nationalId:nid, name:j.name, family:j.family, grade:j.grade, classNum:j.classNum};
-      document.getElementById('studentName').textContent = 'دانش‌آموز: '+j.name+' '+j.family+' – پایه '+j.grade+' کلاس '+j.classNum;
-      document.getElementById('step1').classList.add('hide');
-      document.getElementById('step2').classList.remove('hide');
-    } else if(j.success === false) {
-      show('err', 'خطای سرور: '+(j.message||'نامشخص')+' (تاریخ: '+DATE+' ، کد: '+nid+')');
+    const rows = await readSheet('فهرست_غیبت');
+    const hit = rows.find(r => r[0] && dateKey(r[0])===date && nidKey(r[1])===nid);
+    if(!hit){
+      show('err','برای این کد ملی در تاریخ '+date+' غیبتی برای شما ثبت نشده است.');
     } else {
-      show('err', 'برای این کد ملی در تاریخ '+DATE+' غیبتی برای شما ثبت نشده است.');
+      let reason='';
+      try{
+        const rs = await readSheet('دلیل_غیبت');
+        const prev = rs.filter(r => r[0] && dateKey(r[0])===date && nidKey(r[1])===nid).pop();
+        if(prev) reason = prev[2];
+      }catch(e){}
+      if(reason){
+        document.getElementById('step1').classList.add('hide');
+        show('err','دلیل غیبت این دانش‌آموز برای این تاریخ قبلاً ثبت شده است ('+reason+'). نیازی به ثبت مجدد نیست.');
+      } else {
+        FOUND = {nationalId:nid, name:hit[2], family:hit[3], grade:hit[4], classNum:hit[5]};
+        document.getElementById('studentName').textContent = 'دانش‌آموز: '+hit[2]+' '+hit[3]+' – پایه '+hit[4]+' کلاس '+hit[5];
+        document.getElementById('step1').classList.add('hide');
+        document.getElementById('step2').classList.remove('hide');
+      }
     }
   }catch(e){
-    show('err','خطا در ارتباط با سرور. دوباره تلاش کنید.');
+    show('err','خطا در خواندن اطلاعات. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.');
   }
   btn.disabled=false; btn.textContent='بررسی';
 }
@@ -120,8 +152,10 @@ async function sendReason(){
   const note=document.getElementById('note').value.trim();
   const btn=document.getElementById('sendBtn'); btn.disabled=true; btn.textContent='در حال ثبت...';
   try{
-    const j = await post({action:'saveAbsenceReason', date:DATE, nationalId:FOUND.nationalId,
-      name:FOUND.name, family:FOUND.family, reason:r.value, note:note, time:new Date().toLocaleString('fa-IR')});
+    const res = await fetch(SHEET_URL,{method:'POST',headers:{'Content-Type':'text/plain'},
+      body:JSON.stringify({action:'saveAbsenceReason', date:dateKey(DATE_RAW), nationalId:FOUND.nationalId,
+        name:FOUND.name, family:FOUND.family, reason:r.value, note:note, time:new Date().toLocaleString('fa-IR')})});
+    const j = await res.json();
     if(j.success){
       show('ok','✅ دلیل غیبت ثبت شد. ممنون از همراهی شما.');
       btn.textContent='ثبت شد';
@@ -130,7 +164,7 @@ async function sendReason(){
       btn.disabled=false; btn.textContent='ثبت دلیل غیبت';
     }
   }catch(e){
-    show('err','خطا در ارتباط با سرور. دوباره تلاش کنید.');
+    show('err','خطا در ثبت دلیل. دوباره تلاش کنید.');
     btn.disabled=false; btn.textContent='ثبت دلیل غیبت';
   }
 }
