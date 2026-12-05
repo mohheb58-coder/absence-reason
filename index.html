@@ -93,11 +93,16 @@ async function checkNid(){
   try{
     const j = await post({action:'checkAbsence', date:DATE, nationalId:nid});
     if(j.success && j.found){
+      if(j.reason){
+        document.getElementById('step1').classList.add('hide');
+        show('err','دلیل غیبت این دانش‌آموز برای این تاریخ قبلاً ثبت شده است ('+j.reason+'). نیازی به ثبت مجدد نیست.');
+        btn.disabled=false; btn.textContent='بررسی';
+        return;
+      }
       FOUND = {nationalId:nid, name:j.name, family:j.family, grade:j.grade, classNum:j.classNum};
       document.getElementById('studentName').textContent = 'دانش‌آموز: '+j.name+' '+j.family+' – پایه '+j.grade+' کلاس '+j.classNum;
       document.getElementById('step1').classList.add('hide');
       document.getElementById('step2').classList.remove('hide');
-      if(j.reason){ show('info','دلیل قبلی ثبت شده: '+j.reason+'. در صورت نیاز می‌توانید آن را تغییر دهید.'); }
     } else {
       show('err', 'برای این کد ملی در تاریخ '+DATE+' غیبتی برای شما ثبت نشده است.');
     }
