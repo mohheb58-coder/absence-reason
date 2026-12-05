@@ -43,15 +43,17 @@
   <div id="step2" class="hide">
     <div class="student" id="studentName"></div>
     <label>دلیل غیبت</label>
-    <div class="reasons">
-      <label><input type="radio" name="reason" value="آنفلوانزا"> 🤒 آنفلوانزا</label>
-      <label><input type="radio" name="reason" value="سرماخوردگی"> 🤧 سرماخوردگی</label>
-      <label><input type="radio" name="reason" value="تب"> 🌡️ تب</label>
-      <label><input type="radio" name="reason" value="بیماری گوارشی"> 🤢 بیماری گوارشی</label>
-      <label><input type="radio" name="reason" value="مراجعه به پزشک"> 🏥 مراجعه به پزشک</label>
-      <label><input type="radio" name="reason" value="مشکل ایاب و ذهاب"> 🚌 مشکل ایاب و ذهاب</label>
-      <label><input type="radio" name="reason" value="مسافرت یا مراسم خانوادگی"> 🧳 مسافرت / مراسم</label>
-      <label><input type="radio" name="reason" value="سایر"> 📌 سایر</label>
+    <label for="reasonText">دلیل غیبت را بنویسید</label>
+    <input type="text" id="reasonText" placeholder="مثلاً: بیماری، سرماخوردگی، مشکل ایاب و ذهاب ...">
+    <div style="font-size:12px;color:#555;margin-top:6px;">نمونه سریع (اختیاری):</div>
+    <div class="reasons" style="margin-top:6px;">
+      <label onclick="fillReason('آنفلوانزا')">🤒 آنفلوانزا</label>
+      <label onclick="fillReason('سرماخوردگی')">🤧 سرماخوردگی</label>
+      <label onclick="fillReason('تب')">🌡️ تب</label>
+      <label onclick="fillReason('بیماری گوارشی')">🤢 بیماری گوارشی</label>
+      <label onclick="fillReason('مراجعه به پزشک')">🏥 مراجعه به پزشک</label>
+      <label onclick="fillReason('مشکل ایاب و ذهاب')">🚌 مشکل ایاب و ذهاب</label>
+      <label onclick="fillReason('مسافرت یا مراسم خانوادگی')">🧳 مسافرت / مراسم</label>
     </div>
     <label for="note">توضیح (اختیاری)</label>
     <textarea id="note" rows="2" placeholder="توضیح کوتاه..."></textarea>
@@ -157,19 +159,21 @@ async function checkNid(){
   btn.disabled=false; btn.textContent='بررسی';
 }
 
+function fillReason(t){ document.getElementById('reasonText').value=t; }
+
 async function sendReason(){
-  const r=document.querySelector('input[name=reason]:checked');
-  if(!r){ show('err','لطفاً یک دلیل انتخاب کنید'); return; }
+  const reasonVal=document.getElementById('reasonText').value.trim();
+  if(!reasonVal){ show('err','لطفاً دلیل غیبت را بنویسید'); return; }
   const note=document.getElementById('note').value.trim();
   const btn=document.getElementById('sendBtn'); btn.disabled=true; btn.textContent='در حال ثبت...';
   try{
     const res = await fetch(SHEET_URL,{method:'POST',headers:{'Content-Type':'text/plain'},
       body:JSON.stringify({action:'saveAbsenceReason', date:dateKey(DATE_RAW), nationalId:FOUND.nationalId,
-        name:FOUND.name, family:FOUND.family, reason:r.value, note:note, time:new Date().toLocaleString('fa-IR')})});
+        name:FOUND.name, family:FOUND.family, reason:reasonVal, note:note, time:new Date().toLocaleString('fa-IR')})});
     const txt = await res.text();
     let j; try { j = JSON.parse(txt); } catch(e){ show('err','❌ پاسخ سرور قابل خواندن نیست: '+txt.slice(0,200)); btn.disabled=false; btn.textContent='ثبت دلیل غیبت'; return; }
     if(j.success){
-      show('ok','✅ دلیل غیبت ثبت شد. ممنون از همراهی شما.');
+      show('ok','✅ دلیل غیبت ثبت شد. ممنون از همراهی شما.\n📎 جهت موجه کردن، مدارک و گواهی لازم را در اسرع وقت به مدرسه تحویل دهید.');
       btn.textContent='ثبت شد';
     } else {
       show('err', '❌ سرور ثبت نکرد: '+(j.message||'بدون پیام'));
