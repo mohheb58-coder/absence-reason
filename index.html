@@ -85,9 +85,10 @@ function post(body){
 
 async function checkNid(){
   show('', '');
-  const nid = toEn(document.getElementById('nid').value).replace(/\D/g,'');
+  const nidFull = toEn(document.getElementById('nid').value).replace(/\D/g,'');
+  const nid = nidFull.replace(/^0+/,'');
   if(!DATE){ show('err','لینک معتبر نیست'); return; }
-  if(!/^\d{10}$/.test(nid)){ show('err','کد ملی باید ۱۰ رقم باشد'); return; }
+  if(!/^\d{8,10}$/.test(nidFull)){ show('err','کد ملی باید ۱۰ رقم باشد'); return; }
   const btn=document.getElementById('checkBtn'); btn.disabled=true; btn.textContent='در حال بررسی...';
   try{
     const j = await post({action:'checkAbsence', date:DATE, nationalId:nid});
