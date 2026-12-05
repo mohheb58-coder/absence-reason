@@ -103,6 +103,8 @@ async function checkNid(){
       document.getElementById('studentName').textContent = 'دانش‌آموز: '+j.name+' '+j.family+' – پایه '+j.grade+' کلاس '+j.classNum;
       document.getElementById('step1').classList.add('hide');
       document.getElementById('step2').classList.remove('hide');
+    } else if(j.success === false) {
+      show('err', 'خطای سرور: '+(j.message||'نامشخص')+' (تاریخ: '+DATE+' ، کد: '+nid+')');
     } else {
       show('err', 'برای این کد ملی در تاریخ '+DATE+' غیبتی برای شما ثبت نشده است.');
     }
